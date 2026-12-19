@@ -20,6 +20,7 @@ Keep each task small enough for one focused, reviewable pull request:
 
 - **Single task:** One coherent change in one reviewable unit.
 - **Subtasks (`-p`):** Shared goal inside one subsystem. Pass an existing parent task ID (`backlog task create -p {{TASK_ID:10}} "Wire IPC"`). Do not pass milestone IDs such as `m-0` to `--parent`; assign milestones with `--milestone` (`-m`).
+- **Explicit ID (`--id`):** Only for an external key, such as a Jira key, with a configured prefix (`backlog task create "Fix login" --id OA-1447`). A dotted ID such as `OA-1447.1` also needs `--parent OA-1447`. If the ID already exists, the create command fails.
 - **Dependencies (`--dep`):** Work that waits for another task in the same project (`backlog task create "Add bulk update UI" --dep {{TASK_ID:21}}`).
 
 ### 3. Write Self-Contained Tasks

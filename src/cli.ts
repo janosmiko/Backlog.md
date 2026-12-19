@@ -1774,6 +1774,7 @@ addHelpSchema(taskCmd.command("create [title]"), {
 	.option("-l, --label <labels>", "set task labels (comma-separated or repeatable)", createMultiValueAccumulator())
 	.addOption(olderLabelsSpelling())
 	.option("-p, --parent <taskId>", "specify existing parent task ID, not a milestone ID")
+	.option("--id <taskId>", "create the task with this ID (configured prefix, e.g. OA-1447)")
 	.option(
 		"--dep <taskIds>",
 		"set dependencies on tasks in the same project (comma-separated or repeatable)",
@@ -1864,6 +1865,7 @@ addHelpSchema(taskCmd.command("create [title]"), {
 				typeof options.milestone === "string" ? await resolveCliMilestoneInput(core, options.milestone) : undefined;
 			const { task, filePath } = await core.createTaskFromInput({
 				title: title ?? "",
+				id: options.id,
 				description: options.description || options.desc ? String(options.description || options.desc) : undefined,
 				status: createAsDraft ? "Draft" : options.status ? String(options.status) : undefined,
 				force: options.force,

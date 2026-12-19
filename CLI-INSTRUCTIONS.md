@@ -101,6 +101,7 @@ Use the document ID for a managed record or the exact path under the configured 
 | Create with docs | `backlog task create "Feature" --doc doc-1 --doc docs/spec.md` |
 | Create with decisions | `backlog task create "Feature" --decision decision-1` |
 | Create sub task | `backlog task create -p 14 "Add Login with Google"`|
+| Create with explicit ID | `backlog task create "Feature" --id OA-1447` (dotted IDs need `-p OA-1447`) |
 | Create (all options) | `backlog task create "Feature" -d "Description" -a @sara -s "To Do" -l auth --priority high --ac "Must work" --notes "Initial setup done" --dep task-1 --ref src/api.ts --doc docs/spec.md -p 14` |
 | List tasks  | `backlog task list [-s <status>] [-a <assignee>] [-p <parent>] [--labels <labels>] [--search <query>] [--limit <n>]` |
 | List filtered | `backlog task list --labels frontend,bug --search "login" --limit 10 --plain` |

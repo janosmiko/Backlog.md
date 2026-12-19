@@ -490,6 +490,36 @@ function formatMissingDependenciesError(invalid: string[]): Error {
 	);
 }
 
+/** Canonical form of a `--id` value, as the allocator would write it. Occupancy is checked by the caller. */
+function explicitTaskId(requestedId: string, parentTaskId: string | undefined, config: BacklogConfig | null): string {
+	const trimmed = requestedId.trim();
+	const [, rawPrefix, rawBody] = trimmed.match(/^([a-zA-Z]+)-(\d+(?:\.\d+)*)$/) ?? [];
+	if (!rawPrefix || !rawBody) {
+		throw new Error(
+			`Invalid task ID "${trimmed}". Use PREFIX-<number> or PREFIX-<number>.<number>, for example OA-1447.`,
+		);
+	}
+	const prefix = rawPrefix.toLowerCase();
+	const prefixes = getTaskPrefixes(config);
+	if (!prefixes.includes(prefix)) {
+		throw new Error(`Task ID prefix "${prefix}" is not configured. Allowed prefixes: ${prefixes.join(", ")}.`);
+	}
+	// Top-level number padded per zeroPaddedIds, subtask numbers bare.
+	const [top = "", ...subs] = rawBody.split(".").map((segment) => BigInt(segment).toString());
+	const parentPart = `${prefix.toUpperCase()}-${top.padStart(config?.zeroPaddedIds ?? 0, "0")}${subs
+		.slice(0, -1)
+		.map((n) => `.${n}`)
+		.join("")}`;
+	const id = subs.length > 0 ? `${parentPart}.${subs[subs.length - 1]}` : parentPart;
+	if (subs.length === 0 && parentTaskId) {
+		throw new Error(`Task ID ${id} has no parent part, so it cannot be combined with --parent ${parentTaskId}.`);
+	}
+	if (subs.length > 0 && !(parentTaskId && taskIdsEqual(parentPart, parentTaskId))) {
+		throw new Error(`Task ID ${id} requires --parent ${parentPart}.`);
+	}
+	return id;
+}
+
 /**
  * A board move rewrites the task file, so a task that belongs to another branch can only be moved
  * from that branch. Returns the reason to report, or null when the task is local and writable.
@@ -2347,12 +2377,20 @@ export class Core {
 		return (await this.allocateRecord(type, parent)).id;
 	}
 
-	private async allocateRecord(type: EntityType, parent?: string) {
+	private async allocateRecord(type: EntityType, parent?: string, explicitId?: string) {
 		const config = await this.fs.loadConfig();
 		const prefix = getPrefixForType(type, config ?? undefined);
 
 		// Collect existing IDs based on entity type
 		const { ids: allIds, positions } = await this.recordIds.collect(type, config);
+
+		if (explicitId) {
+			const id = explicitTaskId(explicitId, parent, config);
+			if (allIds.some((existing) => taskIdsEqual(existing, id))) {
+				throw new Error(`Task ${id} already exists (active, completed or archived).`);
+			}
+			return { id, positions };
+		}
 
 		if (parent) {
 			// Subtask generation (only applicable for tasks)
@@ -2465,6 +2503,9 @@ export class Core {
 		const requestedStatus = input.status?.trim();
 		const isDraft = requestedStatus?.toLowerCase() === "draft";
 		const requestedParentTaskId = input.parentTaskId?.trim();
+		if (input.id && isDraft) {
+			throw new Error("--id cannot be used with --draft; drafts get DRAFT-<number> ids.");
+		}
 
 		// Generate ID with appropriate entity type - drafts get DRAFT-X, tasks get TASK-X
 		const entityType = isDraft ? EntityType.Draft : EntityType.Task;
@@ -2524,7 +2565,11 @@ export class Core {
 			const parentTaskId = requestedParentTaskId
 				? await this.resolveParentTaskIdForCreate(requestedParentTaskId)
 				: undefined;
-			const { id, positions } = await this.allocateRecord(entityType, isDraft ? undefined : parentTaskId);
+			const { id, positions } = await this.allocateRecord(
+				entityType,
+				isDraft ? undefined : parentTaskId,
+				isDraft ? undefined : input.id,
+			);
 			// Validated inside the create lock, against the allocated identity: a record can hold a
 			// dangling dependency on exactly this not-yet-existing ID, so materializing it with a
 			// dependency pointing back would store a cycle that no later edit could have created.
