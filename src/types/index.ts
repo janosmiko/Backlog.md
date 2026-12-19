@@ -660,6 +660,8 @@ export interface BacklogConfig {
 	onStatusChange?: string;
 	/** ID prefix configuration for tasks and drafts. Defaults to { task: "task", draft: "draft" } */
 	prefixes?: PrefixConfig;
+	/** Additional task ID prefixes that load like normal tasks. New tasks still use `prefixes.task`. */
+	extraTaskPrefixes?: string[];
 }
 
 export interface ParsedMarkdown {

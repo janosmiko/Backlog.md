@@ -3,7 +3,7 @@ import type { GitBranchTip, GitOperations } from "../git/operations.ts";
 import { GitRecordReader, type RecordFile, RecordLocations } from "../git/record-reader.ts";
 import { parseTask } from "../markdown/parser.ts";
 import type { BacklogConfig, SourceDependency, Task } from "../types/index.ts";
-import { extractAnyPrefix } from "../utils/prefix-config.ts";
+import { extractAnyPrefix, getTaskPrefixes } from "../utils/prefix-config.ts";
 import { canonicalTaskId, extractTaskIdFromFilename, normalizeTaskIdentity } from "../utils/task-path.ts";
 import { taskHistory } from "./task-fields.ts";
 import type { TaskDirectoryType, TaskIdentityRecord } from "./task-identity-index.ts";
@@ -19,11 +19,11 @@ export interface BranchTaskLoadResult {
 	complete: boolean;
 }
 
-function extractConfiguredTaskId(filePath: string, prefix: string): string | null {
+function extractConfiguredTaskId(filePath: string, prefixes: readonly string[]): string | null {
 	const filename = filePath.slice(filePath.lastIndexOf("/") + 1);
 	const taskId = extractTaskIdFromFilename(filename);
 	const taskPrefix = taskId ? extractAnyPrefix(taskId) : null;
-	return taskPrefix?.toLowerCase() === prefix.toLowerCase() ? taskId : null;
+	return taskPrefix && prefixes.includes(taskPrefix.toLowerCase()) ? taskId : null;
 }
 
 const STATE_DIRECTORIES: Array<{ path: string; type: TaskDirectoryType }> = [
@@ -44,9 +44,9 @@ function getTaskTypeFromPath(path: string, backlogDir: string): TaskDirectoryTyp
 	return null;
 }
 
-export function parseTaskFile(file: RecordFile, backlogDir: string, prefix: string): Task | undefined {
+export function parseTaskFile(file: RecordFile, backlogDir: string, prefixes: readonly string[]): Task | undefined {
 	const type = getTaskTypeFromPath(file.path, backlogDir);
-	if (!file.content || !type || !extractConfiguredTaskId(file.path, prefix)) return;
+	if (!file.content || !type || !extractConfiguredTaskId(file.path, prefixes)) return;
 	const task = parseTask(file.content);
 	if (!task.id || !task.title) return;
 	return { ...normalizeTaskIdentity(task), source: type === "archived" ? "archived" : "local-branch" };
@@ -97,14 +97,14 @@ export class BranchTaskLoader {
 		backlogDir: string = DEFAULT_DIRECTORIES.BACKLOG,
 		onProgress?: (message: string) => void,
 	): Promise<BranchTaskLoadResult> {
-		const prefix = userConfig?.prefixes?.task ?? "task";
+		const prefixes = getTaskPrefixes(userConfig);
 		const entries: BranchTaskStateEntry[] = [];
 
 		const keep = new Set<string>();
 		const { deltas, steps, head, headPaths, complete } = await this.records.read(tips, taskFolders(backlogDir));
 		const locations = new RecordLocations();
 		for (const path of headPaths) {
-			const id = extractConfiguredTaskId(path, prefix);
+			const id = extractConfiguredTaskId(path, prefixes);
 			if (id) locations.add(canonicalTaskId(id), path);
 		}
 		const read = (file: RecordFile) => {
@@ -146,7 +146,7 @@ export class BranchTaskLoader {
 			}
 			for (const file of files.values()) {
 				const { path } = file;
-				const id = extractConfiguredTaskId(path, prefix);
+				const id = extractConfiguredTaskId(path, prefixes);
 				const type = getTaskTypeFromPath(path, backlogDir);
 				if (!id || !type) continue;
 				if (file.content === undefined && !file.key.includes(":")) continue;

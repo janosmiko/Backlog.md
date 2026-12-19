@@ -46,6 +46,7 @@ export function serializeConfig(config: BacklogConfig, original: string | undefi
 		active_branch_days: config.activeBranchDays,
 		onStatusChange: config.onStatusChange || undefined,
 		task_prefix: config.prefixes?.task || undefined,
+		extra_task_prefixes: config.extraTaskPrefixes?.length ? config.extraTaskPrefixes : undefined,
 		backlog_directory: config.backlogDirectory || undefined,
 	};
 	return patchConfigValues(original, path, values);

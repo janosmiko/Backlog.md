@@ -75,6 +75,22 @@ export function mergePrefixConfig(config?: Partial<PrefixConfig>): PrefixConfig 
 	};
 }
 
+/** Error for an extra task prefix that is not letters-only, reserved, or equal to the task prefix. */
+export function getExtraTaskPrefixError(prefix: string, taskPrefix: string): string | undefined {
+	if (prefix.toLowerCase() === taskPrefix.toLowerCase()) {
+		return `Extra task prefix "${prefix}" duplicates the task prefix.`;
+	}
+	return getTaskPrefixError(prefix) ?? (prefix ? undefined : "Extra task prefix must not be empty.");
+}
+
+/**
+ * Lowercase task prefixes the project accepts: the configured task prefix first, then the extras.
+ */
+export function getTaskPrefixes(config?: BacklogConfig | null): string[] {
+	const all = [config?.prefixes?.task ?? DEFAULT_PREFIX_CONFIG.task, ...(config?.extraTaskPrefixes ?? [])];
+	return [...new Set(all.map((prefix) => prefix.trim().toLowerCase()).filter(Boolean))];
+}
+
 /**
  * Normalizes an ID to ensure it has the correct prefix (uppercase).
  * If the ID already has the prefix (case-insensitive), it normalizes to uppercase.
@@ -144,15 +160,16 @@ export function extractIdNumbers(id: string, prefix: string): number[] {
 /**
  * Builds a glob pattern for finding files with a specific prefix.
  *
- * @param prefix - The prefix to match (e.g., "task", "draft")
+ * @param prefix - The prefix, or prefixes, to match (e.g., "task", "draft")
  * @returns Glob pattern (e.g., "task-*.md")
  *
  * @example
  * buildGlobPattern("task") // => "task-*.md"
  * buildGlobPattern("JIRA") // => "JIRA-*.md"
  */
-export function buildGlobPattern(prefix: string): string {
-	return `${prefix}-*.md`;
+export function buildGlobPattern(prefix: string | string[]): string {
+	const prefixes = Array.isArray(prefix) ? prefix : [prefix];
+	return prefixes.length === 1 ? `${prefixes[0]}-*.md` : `{${prefixes.join(",")}}-*.md`;
 }
 
 /**
@@ -371,9 +388,10 @@ export function generateNextId(existingIds: string[], prefix: string, zeroPaddin
 export function generateNextSubtaskId(
 	existingIds: string[],
 	parentId: string,
-	prefix: string,
+	defaultPrefix: string,
 	zeroPadding?: number,
 ): string {
+	const prefix = extractAnyPrefix(parentId) ?? defaultPrefix;
 	const normalizedParent = normalizeId(parentId, prefix);
 	const parentBody = extractIdBody(normalizedParent, prefix);
 	const parentSegments = parentBody.split(".");

@@ -63,6 +63,8 @@ import {
 	buildGlobPattern,
 	extractAnyPrefix,
 	filenameMatchesId,
+	getExtraTaskPrefixError,
+	getTaskPrefixes,
 	idForFilename,
 	normalizeId,
 } from "../utils/prefix-config.ts";
@@ -122,7 +124,8 @@ type ConfigListKey =
 	| "priorities"
 	| "projects"
 	| "default_assignee"
-	| "definition_of_done";
+	| "definition_of_done"
+	| "extra_task_prefixes";
 
 const CONFIG_VALUE_ERROR_NAME = "ConfigValueError";
 
@@ -1350,10 +1353,7 @@ export class FileSystem {
 			return [];
 		}
 
-		// Get configured task prefix
-		const config = await this.loadConfig();
-		const taskPrefix = (config?.prefixes?.task ?? "task").toLowerCase();
-		const globPattern = buildGlobPattern(taskPrefix);
+		const globPattern = buildGlobPattern(getTaskPrefixes(await this.loadConfig()));
 
 		let taskFiles: string[];
 		try {
@@ -1389,10 +1389,7 @@ export class FileSystem {
 			return [];
 		}
 
-		// Get configured task prefix
-		const config = await this.loadConfig();
-		const taskPrefix = (config?.prefixes?.task ?? "task").toLowerCase();
-		const globPattern = buildGlobPattern(taskPrefix);
+		const globPattern = buildGlobPattern(getTaskPrefixes(await this.loadConfig()));
 
 		const tasks: Task[] = [];
 		for (const directory of archivedTaskDirs) {
@@ -1921,10 +1918,10 @@ export class FileSystem {
 	/** Find every local task or draft that can survive a move, including completed and archived work.
 	 * An unreadable directory cannot be assumed to have no links. */
 	async taskFilesForRecordMove() {
-		const prefix = (await this.loadConfig())?.prefixes?.task ?? "task";
+		const taskPattern = buildGlobPattern(getTaskPrefixes(await this.loadConfig()));
 		const files: { path: string; draft: boolean }[] = [];
 		const scan = async (directory: string, draft: boolean) => {
-			const pattern = buildGlobPattern(draft ? "draft" : prefix.toLowerCase());
+			const pattern = draft ? buildGlobPattern("draft") : taskPattern;
 			try {
 				for await (const name of new Bun.Glob(pattern).scan({ cwd: directory, followSymlinks: true })) {
 					files.push({ path: join(directory, name), draft });
@@ -3126,6 +3123,11 @@ ${description || `Milestone: ${title}`}`,
 		if (taskPrefix !== undefined) {
 			config.prefixes = { task: taskPrefix };
 		}
+		config.extraTaskPrefixes = parseListValue("extra_task_prefixes");
+		for (const prefix of config.extraTaskPrefixes ?? []) {
+			const problem = getExtraTaskPrefixError(prefix, config.prefixes?.task ?? "task");
+			if (problem) throw configValueError(this.resolvedConfigPath, "extra_task_prefixes", problem, "Fix the list.");
+		}
 		config.backlogDirectory = readString("backlog_directory");
 
 		return {
@@ -3158,6 +3160,7 @@ ${description || `Milestone: ${title}`}`,
 			activeBranchDays: config.activeBranchDays,
 			onStatusChange: config.onStatusChange,
 			prefixes: config.prefixes,
+			extraTaskPrefixes: config.extraTaskPrefixes,
 			backlogDirectory: config.backlogDirectory,
 		};
 	}

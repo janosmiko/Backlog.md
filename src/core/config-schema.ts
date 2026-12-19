@@ -1,6 +1,7 @@
 import { DEFAULT_INIT_CONFIG } from "../constants/index.ts";
 import type { BacklogConfig } from "../types/index.ts";
 import { getDecisionStatusValues } from "../utils/decision-status.ts";
+import { getExtraTaskPrefixError } from "../utils/prefix-config.ts";
 import { getPriorityOptions } from "../utils/priority-config.ts";
 import { getTaskTypeValues } from "../utils/task-type-config.ts";
 
@@ -31,6 +32,7 @@ export const CONFIG_GET_KEYS = [
 	"autoAssignDocumentIds",
 	"checkActiveBranches",
 	"activeBranchDays",
+	"extraTaskPrefixes",
 ] as const;
 
 export const CONFIG_SET_KEYS = [
@@ -51,6 +53,7 @@ export const CONFIG_SET_KEYS = [
 	"autoAssignDocumentIds",
 	"checkActiveBranches",
 	"activeBranchDays",
+	"extraTaskPrefixes",
 ] as const;
 
 export const BROWSER_MUTABLE_CONFIG_KEYS = [
@@ -99,6 +102,7 @@ export const CONFIG_SCHEMA: Record<string, ConfigKeyDescriptor> = {
 	autoAssignDocumentIds: { tier: "cli-only", cliReadable: true, cliMutable: true, browserMutable: false },
 	checkActiveBranches: { tier: "cli-only", cliReadable: true, cliMutable: true, browserMutable: false },
 	activeBranchDays: { tier: "cli-only", cliReadable: true, cliMutable: true, browserMutable: false },
+	extraTaskPrefixes: { tier: "cli-only", cliReadable: true, cliMutable: true, browserMutable: false },
 	onStatusChange: { tier: "cli-only", cliReadable: false, cliMutable: false, browserMutable: false },
 	browserHostname: { tier: "cli-only", cliReadable: false, cliMutable: false, browserMutable: false },
 	statuses: { tier: "managed", cliReadable: true, cliMutable: false, browserMutable: false },
@@ -216,6 +220,8 @@ export function formatConfigGetValue(
 			return { ok: true, output: config.checkActiveBranches?.toString() || "true" };
 		case "activeBranchDays":
 			return { ok: true, output: String(config.activeBranchDays ?? DEFAULT_INIT_CONFIG.activeBranchDays) };
+		case "extraTaskPrefixes":
+			return { ok: true, output: config.extraTaskPrefixes?.join(", ") || "" };
 		default:
 			return {
 				ok: false,
@@ -255,6 +261,7 @@ export function formatConfigListLines(config: BacklogConfig, options: { mileston
 		`  bypassGitHooks: ${config.bypassGitHooks ?? "(not set)"}`,
 		`  zeroPaddedIds: ${config.zeroPaddedIds ?? "(disabled)"}`,
 		`  taskPrefix: ${config.prefixes?.task || "task"} (read-only)`,
+		`  extraTaskPrefixes: [${(config.extraTaskPrefixes ?? []).join(", ")}]`,
 		`  autoAssignDocumentIds: ${config.autoAssignDocumentIds ?? false}`,
 		`  checkActiveBranches: ${config.checkActiveBranches ?? "true"}`,
 		`  activeBranchDays: ${config.activeBranchDays ?? DEFAULT_INIT_CONFIG.activeBranchDays}`,
@@ -388,6 +395,13 @@ export function applyCliConfigSet(current: BacklogConfig, key: string, value: st
 				return { ok: false, errorLines: ["activeBranchDays must be a non-negative number."] };
 			}
 			return { ok: true, next: { ...current, activeBranchDays: days } };
+		}
+		case "extraTaskPrefixes": {
+			const prefixes = parseDelimitedAssignees(value) ?? [];
+			const taskPrefix = current.prefixes?.task ?? "task";
+			const problems = prefixes.flatMap((prefix) => getExtraTaskPrefixError(prefix, taskPrefix) ?? []);
+			if (problems.length > 0) return { ok: false, errorLines: problems };
+			return { ok: true, next: { ...current, extraTaskPrefixes: prefixes } };
 		}
 		default:
 			return { ok: false, errorLines: [`Unknown config key: ${key}`, CONFIG_AVAILABLE_KEYS] };

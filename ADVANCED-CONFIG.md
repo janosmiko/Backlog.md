@@ -39,6 +39,7 @@ Running `backlog config` with no arguments launches the interactive advanced wiz
 | `zeroPaddedIds`   | Pad all IDs (tasks, docs, etc.) with leading zeros | `(disabled)`  |
 | `checkActiveBranches` | Check task states across active branches for accuracy | `true` |
 | `activeBranchDays` | How many days a branch is considered active | `30` |
+| `extraTaskPrefixes` | Extra task ID prefixes that load like normal tasks (`extra_task_prefixes` in the config file) | `(none)` |
 | `onStatusChange`  | Shell command to run on status change | `(disabled)` |
 | `backlog_directory` | Project-relative backlog folder, chosen at `backlog init` and read from `backlog.config.yml` in the project root | `backlog` |
 

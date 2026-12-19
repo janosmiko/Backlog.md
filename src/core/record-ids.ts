@@ -11,8 +11,16 @@ import {
 } from "../git/record-reader.ts";
 import { parseMarkdown } from "../markdown/parser.ts";
 import { type BacklogConfig, EntityType } from "../types/index.ts";
-import { buildGlobPattern, extractIdFromFilename } from "../utils/prefix-config.ts";
+import { buildGlobPattern, extractIdFromFilename, getTaskPrefixes } from "../utils/prefix-config.ts";
 import { taskFolders } from "./task-loader.ts";
+
+function taskIdFromFilename(filename: string, prefixes: readonly string[]): string | null {
+	for (const prefix of prefixes) {
+		const id = extractIdFromFilename(filename, prefix);
+		if (id) return id;
+	}
+	return null;
+}
 
 export function recordFolders(type: EntityType, directory: string): string[] {
 	if (type === EntityType.Task) return taskFolders(directory);
@@ -40,7 +48,7 @@ function throwGitReadFailure(otherWorktree: string | undefined, error: unknown):
 async function currentIds(
 	fs: FileSystem,
 	type: EntityType,
-	prefix: string,
+	prefixes: readonly string[],
 	board?: BoardOrder,
 	otherWorktree?: string,
 ): Promise<string[]> {
@@ -51,11 +59,11 @@ async function currentIds(
 		if (board) for (const task of activeTasks) board.set(task.filePath ?? task.id, task.ordinal);
 		const ids = [...activeTasks, ...archivedTasks].map((task) => task.id);
 		// A damaged file still reserves the task number in its filename.
-		const glob = new Bun.Glob(buildGlobPattern(prefix.toLowerCase()));
+		const glob = new Bun.Glob(buildGlobPattern([...prefixes]));
 		for (const cwd of [fs.tasksDir, fs.completedTasksDir, fs.archiveTasksDir]) {
 			try {
 				for await (const path of glob.scan({ cwd, followSymlinks: true })) {
-					const id = extractIdFromFilename(path, prefix);
+					const id = taskIdFromFilename(path, prefixes);
 					if (id) ids.push(id);
 				}
 			} catch (error) {
@@ -80,12 +88,12 @@ function reserveFiles(
 	ids: Set<string>,
 	files: RecordFile[],
 	type: EntityType,
-	prefix: string,
+	prefixes: readonly string[],
 	board?: { folder: string; positions: BoardOrder },
 ) {
 	const parsed = new Map<string, number | undefined>();
 	for (const file of files) {
-		const filenameId = type === EntityType.Task && extractIdFromFilename(basename(file.path), prefix);
+		const filenameId = type === EntityType.Task && taskIdFromFilename(basename(file.path), prefixes);
 		if (filenameId) ids.add(filenameId);
 		if (!parsed.has(file.key)) {
 			if (file.content === undefined)
@@ -119,15 +127,15 @@ export class RecordIds {
 		private readonly git: GitOperations,
 	) {}
 
-	private async committed(tips: GitBranchTip[], type: EntityType, prefix: string, folders: string[]) {
-		const key = JSON.stringify([type, folders, prefix, tips.map((tip) => tip.commit)]);
+	private async committed(tips: GitBranchTip[], type: EntityType, prefixes: readonly string[], folders: string[]) {
+		const key = JSON.stringify([type, folders, prefixes, tips.map((tip) => tip.commit)]);
 		if (this.cache?.key !== key) {
 			const reader = new GitRecordReader(this.git);
 			const { base, others, hasLinks } = await reader.occupiedFiles(tips, folders);
 			const ids = new Set<string>();
 			const positions: BoardOrder = new Map();
-			reserveFiles(ids, base, type, prefix, { folder: `${this.fs.backlogDirName}/tasks`, positions });
-			reserveFiles(ids, others, type, prefix);
+			reserveFiles(ids, base, type, prefixes, { folder: `${this.fs.backlogDirName}/tasks`, positions });
+			reserveFiles(ids, others, type, prefixes);
 			this.cache = { key, ids: [...ids], positions, hasLinks };
 		}
 		return this.cache;
@@ -136,11 +144,11 @@ export class RecordIds {
 	async collect(type: EntityType, config: BacklogConfig | null, prepareOnly = false): Promise<Reservations> {
 		const positions: BoardOrder = new Map();
 		if (type === EntityType.Draft) return { ids: await this.fs.listOccupiedDraftIds(), positions };
-		const prefix = config?.prefixes?.task ?? "task";
+		const prefixes = getTaskPrefixes(config);
 		const directory = this.fs.backlogDirName;
 		this.git.setConfig(config);
 		if (!config || config.filesystemOnly || !(await this.git.isRepository())) {
-			return { ids: prepareOnly ? [] : await currentIds(this.fs, type, prefix, positions), positions };
+			return { ids: prepareOnly ? [] : await currentIds(this.fs, type, prefixes, positions), positions };
 		}
 
 		const [root, worktrees, tips] = await Promise.all([
@@ -159,7 +167,7 @@ export class RecordIds {
 		const ordered = tips.toSorted((a, b) => Number(b.commit === head) - Number(a.commit === head));
 		const retained = new Set(ordered.map((tip) => tip.commit));
 		const folders = recordFolders(type, directory);
-		const stored = retained.size ? await this.committed(ordered, type, prefix, folders) : undefined;
+		const stored = retained.size ? await this.committed(ordered, type, prefixes, folders) : undefined;
 		if (prepareOnly) return { ids: [], positions };
 		const ids = new Set(stored?.ids);
 		for (const [path, commit] of checkouts) {
@@ -175,7 +183,7 @@ export class RecordIds {
 						)
 					: undefined;
 			if (!stored || !changes) {
-				const checkoutIds = await currentIds(fs, type, prefix, local ? positions : undefined, otherWorktree);
+				const checkoutIds = await currentIds(fs, type, prefixes, local ? positions : undefined, otherWorktree);
 				for (const id of checkoutIds) ids.add(id);
 				continue;
 			}
@@ -183,7 +191,7 @@ export class RecordIds {
 				for (const [file, ordinal] of stored.positions) positions.set(file, ordinal);
 				for (const file of changes.removed) positions.delete(file);
 			}
-			reserveFiles(ids, changes.files, type, prefix, local ? { folder: `${directory}/tasks`, positions } : undefined);
+			reserveFiles(ids, changes.files, type, prefixes, local ? { folder: `${directory}/tasks`, positions } : undefined);
 		}
 		return { ids: [...ids], positions };
 	}

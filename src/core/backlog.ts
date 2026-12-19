@@ -91,6 +91,7 @@ import {
 	generateNextId as generateNextPrefixedId,
 	generateNextSubtaskId,
 	getPrefixForType,
+	getTaskPrefixes,
 	isDraftId,
 	normalizeId,
 } from "../utils/prefix-config.ts";
@@ -1229,7 +1230,7 @@ export class Core {
 				checkActiveBranches && !filesystemOnly ? (getBranchHistoryCutoff(activeBranchDays)?.getTime() ?? null) : null,
 			remoteOperations: config?.remoteOperations !== false,
 			filesystemOnly,
-			taskPrefix: config?.prefixes?.task ?? "task",
+			taskPrefixes: getTaskPrefixes(config),
 			statuses: config?.statuses ?? DEFAULT_STATUSES,
 			backlogDir: filesystem.backlogDirName,
 		};

@@ -27,7 +27,7 @@ const BOOLEAN_CONFIG_KEYS = new Set([
 	"auto_assign_document_ids",
 	"check_active_branches",
 ]);
-const ARRAY_CONFIG_KEYS = new Set(["statuses", "labels", "types", "priorities"]);
+const ARRAY_CONFIG_KEYS = new Set(["statuses", "labels", "types", "priorities", "extra_task_prefixes"]);
 const INTEGER_CONFIG_KEYS = new Set(["max_column_width", "default_port", "zero_padded_ids", "active_branch_days"]);
 const RECOGNIZED_CONFIG_KEYS = new Set([
 	"project_name",

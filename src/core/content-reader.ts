@@ -24,6 +24,7 @@ import {
 import { decisionIdKey } from "../utils/decision-id.ts";
 import { documentIdKey } from "../utils/document-id.ts";
 import { RecordRefusedError } from "../utils/entity-id.ts";
+import { getTaskPrefixes } from "../utils/prefix-config.ts";
 import { getTaskRevision } from "../utils/task-revision.ts";
 import { sortByTaskId } from "../utils/task-sorting.ts";
 import { parseStoredUtcDate } from "../utils/utc-timestamp.ts";
@@ -314,7 +315,7 @@ export class ContentReader {
 				else library.documents.push(item);
 				continue;
 			}
-			const task = parseTaskFile(file, root, config?.prefixes?.task ?? "task");
+			const task = parseTaskFile(file, root, getTaskPrefixes(config));
 			if (task) (task.source === "archived" ? library.archivedTasks : library.tasks).push(task);
 		}
 		return library;
